@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>APEX-V5 Inspection Report — {{ lot }}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 2rem; background: #f0f2f5; color: #1a1a2e; }
+    h1 { font-size: 1.6rem; margin-bottom: 0.3rem; color: #1a1a2e; }
+    .meta { color: #555; font-size: 0.9rem; margin-bottom: 1.5rem; }
+    .kpi-row { display: flex; gap: 1rem; margin: 1rem 0 1.5rem; flex-wrap: wrap; }
+    .kpi-card { background: white; border-radius: 10px; padding: 1rem 1.5rem; box-shadow: 0 2px 6px rgba(0,0,0,0.08); min-width: 120px; text-align: center; }
+    .kpi-card h3 { font-size: 0.75rem; text-transform: uppercase; color: #888; letter-spacing: 0.5px; }
+    .kpi-card .value { font-size: 1.8rem; font-weight: 700; }
+    .kpi-card .value.green { color: #28a745; }
+    .kpi-card .value.red { color: #dc3545; }
+    .kpi-card .value.amber { color: #e67e22; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; }
+    .badge.pass { background: #d4edda; color: #155724; }
+    .badge.fail { background: #f8d7da; color: #721c24; }
+    .badge.edge { background: #fff3cd; color: #856404; }
+    h2 { font-size: 1.2rem; margin: 1.5rem 0 0.8rem; }
+    .image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin: 1rem 0; }
+    .image-card { background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.1); border: 3px solid transparent; position: relative; }
+    .image-card.defective { border-color: #dc3545; }
+    .image-card.edge { border-color: #e67e22; }
+    .image-card img { width: 100%; height: 140px; object-fit: cover; display: block; background: #eee; }
+    .image-card .info { padding: 0.5rem; font-size: 0.8rem; }
+    .image-card .score-badge { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,0.7); color: white; padding: 2px 8px; border-radius: 8px; font-size: 0.7rem; }
+    .defect-detail { background: white; border-radius: 8px; padding: 1rem; margin: 0.5rem 0; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .defect-detail h4 { margin-bottom: 0.3rem; }
+    .defect-detail .severity { font-weight: 600; }
+    .severity.low { color: #28a745; }
+    .severity.medium { color: #e67e22; }
+    .severity.high { color: #dc3545; }
+    .severity.critical { color: #c0392b; }
+    .footer { margin-top: 2rem; font-size: 0.8rem; color: #999; border-top: 1px solid #ddd; padding-top: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>APEX-V5 Inspection Report</h1>
+  <div class="meta">Lot: <strong>{{ lot }}</strong> | Date: {{ date }} | Model: {{ model_version }} | Threshold: {{ threshold }}</div>
+
+  <div class="kpi-row">
+    <div class="kpi-card"><h3>Inspected</h3><div class="value">{{ total }}</div></div>
+    <div class="kpi-card"><h3>Pass</h3><div class="value green">{{ pass_count }}</div></div>
+    <div class="kpi-card"><h3>Fail</h3><div class="value red">{{ fail_count }}</div></div>
+    <div class="kpi-card"><h3>Pass Rate</h3><div class="value {% if pass_rate >= 90 %}green{% elif pass_rate >= 50 %}amber{% else %}red{% endif %}">{{ pass_rate }}%</div></div>
+  </div>
+
+  {% if defective %}
+  <h2>Defective Items</h2>
+  {% for d in defective %}
+  <div class="defect-detail">
+    <h4>{{ d.filename }} <span class="badge fail">DEFECTIVE</span></h4>
+    <p>Anomaly Score: <strong>{{ "%.4f"|format(d.anomaly_score) }}</strong> | Threshold: {{ d.threshold_used }} | Margin: {{ "%.1f"|format(d.confidence_margin_pct) }}%</p>
+    {% if d.heatmap_path %}
+    <p><img src="{{ d.heatmap_path }}" alt="Heatmap" style="max-width:300px;border-radius:6px;"></p>
+    {% endif %}
+    {% if vlm_diagnoses and vlm_diagnoses[d.filename] %}
+    {% set vlm = vlm_diagnoses[d.filename] %}
+    <p>
+      <span class="severity {{ vlm.severity }}">{{ vlm.severity|upper }}</span>
+      <strong>{{ vlm.defect_type }}</strong> (conf: {{ "%.2f"|format(vlm.confidence) }})
+    </p>
+    <p>{{ vlm.description }}</p>
+    <p style="font-size:0.8rem;color:#888;">VLM: {{ vlm.vlm_model_used }} | {{ "%.0f"|format(vlm.latency_ms) }}ms | {% if vlm.fallback_used %}Fallback{% else %}AI{% endif %}</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <h2>All Images</h2>
+  <div class="image-grid">
+    {% for r in results %}
+    <div class="image-card{% if r.is_defective %} defective{% elif r.is_edge_case %} edge{% endif %}">
+      <div class="score-badge">{{ "%.3f"|format(r.anomaly_score) }}</div>
+      <div class="info">
+        <strong>{{ r.filename }}</strong><br>
+        <span class="badge {% if r.is_defective %}fail{% elif r.is_edge_case %}edge{% else %}pass{% endif %}">
+          {% if r.is_defective %}FAIL{% elif r.is_edge_case %}EDGE{% else %}PASS{% endif %}
+        </span>
+        <span style="float:right;font-size:0.7rem;color:#999;">{{ r.inference_time_ms }}ms</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="footer">
+    <p>Model: {{ model_version }} | Threshold: {{ threshold }} | Generated: {{ date }}</p>
+  </div>
+</body>
+</html>

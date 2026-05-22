@@ -1,0 +1,46 @@
+version: "3.9"
+
+services:
+  apex-inference-server:
+    build: .
+    container_name: apex-v5-server
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    networks:
+      - apex-v5-net
+    restart: unless-stopped
+
+  apex-camera-client:
+    build: .
+    container_name: apex-v5-camera
+    depends_on:
+      - apex-inference-server
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+    networks:
+      - apex-v5-net
+    network_mode: host
+    restart: unless-stopped
+    command: >
+      python -m src.camera.client
+      --source rtsp://192.168.1.100/stream
+      --lot LotA
+      --ws-url ws://localhost:8000/ws/infer
+
+volumes:
+  data:
+  models:
+  reports:
+  logs:
+
+networks:
+  apex-v5-net:
+    driver: bridge
